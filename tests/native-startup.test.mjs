@@ -4,15 +4,17 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const source = readFileSync(new URL('../www/native-startup.js', import.meta.url), 'utf8');
 function setup({ modern = true, rendered = true, entry = false, ready = false } = {}) {
-    const events = {}, frames = []; let calls = 0;
+    const events = {}, frames = [], timers = new Map(); let calls = 0, timer = 0;
     const html = { dataset: ready ? { appReady: 'true' } : {} };
     const document = { documentElement: html, readyState: 'loading',
         addEventListener: (name, fn) => (events[name] ||= []).push(fn),
         querySelector: selector => selector.includes('meta[') ? modern : selector.includes('data-capp') ? rendered : entry };
-    const window = { Capacitor: { Plugins: { LinoLifeStartup: { ready: async () => { calls++; } } } },
+    const window = { LinoLifeEntryRedirect: entry, Capacitor: { Plugins: { LinoLifeStartup: { ready: async () => { calls++; } } } },
         addEventListener: (name, fn) => (events[name] ||= []).push(fn) };
-    runInNewContext(source, { window, document, requestAnimationFrame: fn => frames.push(fn) });
+    runInNewContext(source, { window, document, requestAnimationFrame: fn => frames.push(fn),
+        setTimeout: fn => { timers.set(++timer, fn); return timer; }, clearTimeout: id => timers.delete(id) });
     return { html, get calls() { return calls; }, emit(name) { for (const fn of events[name] || []) fn(); },
+        tick() { const tasks = [...timers.values()]; timers.clear(); tasks.forEach(fn => fn()); },
         paint() { while (frames.length) frames.shift()(); } };
 }
 test('modern startup waits for the authenticated server document readiness signal', () => {
@@ -27,6 +29,19 @@ test('older hosted pages hand off after paint but not during redirects or non-ap
         const blocked = setup({ modern: false, ...options }); blocked.emit('DOMContentLoaded'); blocked.paint();
         assert.equal(blocked.calls, 0);
     }
+});
+
+test('a rendered modern page recovers if the hosted runtime fails to signal', () => {
+    const app = setup();
+    app.emit('DOMContentLoaded');
+    assert.equal(app.calls, 0);
+    app.tick(); app.paint();
+    assert.equal(app.calls, 1);
+    app.emit('linolife:ready');
+    assert.equal(app.calls, 1);
+    const redirect = setup({ entry: true });
+    redirect.emit('DOMContentLoaded'); redirect.tick(); redirect.paint();
+    assert.equal(redirect.calls, 0);
 });
 test('native config, secure persistence and platform assets stay in sync', () => {
     const config = JSON.parse(readFileSync(new URL('../capacitor.config.json', import.meta.url)));

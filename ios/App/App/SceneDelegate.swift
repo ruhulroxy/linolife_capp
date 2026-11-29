@@ -9,6 +9,7 @@ class SceneDelegate: UIResponder, UIWindowSceneDelegate {
         guard let windowScene = scene as? UIWindowScene else { return }
 
         let appWindow = window ?? UIWindow(windowScene: windowScene)
+        appWindow.backgroundColor = .white
         let controller = (appWindow.rootViewController as? LinoLifeViewController) ?? LinoLifeViewController()
         appWindow.rootViewController = controller
         window = appWindow

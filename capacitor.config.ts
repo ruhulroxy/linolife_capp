@@ -4,6 +4,8 @@ const config: CapacitorConfig = {
   appId: 'co.linolife.app',
   appName: 'Lino Life',
   webDir: 'www',
+  // Match the hosted app canvas during full-document WebView navigation.
+  backgroundColor: '#ffffff',
   server: {
     errorPath: 'offline.html',
     url: 'https://linolife.co/capp'

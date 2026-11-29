@@ -12,6 +12,8 @@
     <style name="AppTheme.NoActionBar" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
+        <!-- Keep the window behind the WebView light during document replacement. -->
+        <item name="android:windowBackground">@android:color/white</item>
         <item name="android:background">@null</item>
     </style>
 

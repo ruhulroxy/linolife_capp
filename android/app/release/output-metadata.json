@@ -4,7 +4,7 @@
     "type": "APK",
     "kind": "Directory"
   },
-  "applicationId": "co.linolife.papp",
+  "applicationId": "co.linolife.app",
   "variantName": "release",
   "elements": [
     {
