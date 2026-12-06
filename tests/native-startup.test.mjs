@@ -61,3 +61,18 @@ test('native config, secure persistence and platform assets stay in sync', () =>
     assert.doesNotMatch(swift, /nonPersistent\(|removeData\(/);
     assert.doesNotMatch(source, /localStorage|sessionStorage|document.cookie/);
 });
+
+test('native covers keep the launch artwork static and reveal only the ready document', () => {
+    const activity = readFileSync(new URL('../android/app/src/main/java/co/linolife/app/MainActivity.java', import.meta.url), 'utf8');
+    assert.match(activity, /setImageResource\(systemIcon \? R\.drawable\.splash_icon : R\.drawable\.splash_wordmark\)/);
+    assert.match(activity, /postVisualStateCallback\(startupGeneration/);
+    assert.match(activity, /requestId != startupGeneration/);
+    assert.match(activity, /postDelayed\(showStartupProgress, 400\)/);
+    assert.doesNotMatch(activity, /startupLogo\.(?:animate|setAlpha|setScale[XY])|startupShownAt/);
+    const swift = readFileSync(new URL('../ios/App/App/LinoLifeViewController.swift', import.meta.url), 'utf8');
+    assert.match(swift, /UIImageView\(image: UIImage\(named: "Splash"\)\)/);
+    assert.match(swift, /func finishStartup\(\) \{[\s\S]*?cover\.isHidden = true/);
+    assert.match(swift, /asyncAfter\(deadline: \.now\(\) \+ 0\.4, execute: reveal\)/);
+    assert.doesNotMatch(swift, /startupLogo|startupShownAt/);
+    assert.doesNotMatch(source, /location\.(?:reload|replace)\(/);
+});

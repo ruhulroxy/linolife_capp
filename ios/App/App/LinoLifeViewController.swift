@@ -27,11 +27,9 @@ class LinoLifeViewController: CAPBridgeViewController {
     private var startupCover: UIView?
     private var recovery: UIStackView?
     private var connectionTimeout: DispatchWorkItem?
-    private var startupLogo: UIImageView?
+    private var progressReveal: DispatchWorkItem?
     private var startupProgress: UIView?
     private var loadingBar: UIView?
-    private var revealContent: DispatchWorkItem?
-    private var startupShownAt = ProcessInfo.processInfo.systemUptime
     private var startupReady = false
 
     override func webViewConfiguration(for instanceConfiguration: InstanceConfiguration) -> WKWebViewConfiguration {
@@ -140,34 +138,28 @@ class LinoLifeViewController: CAPBridgeViewController {
             ])
             startupCover = cover
             recovery = stack
-            startupLogo = image
             startupProgress = progress
             loadingBar = bar
         }
-        revealContent?.cancel()
+        progressReveal?.cancel()
         startupReady = false
-        startupShownAt = ProcessInfo.processInfo.systemUptime
-        startupCover?.layer.removeAllAnimations()
-        startupCover?.alpha = 1
         startupCover?.isHidden = false
         recovery?.isHidden = true
-        let animate = !UIAccessibility.isReduceMotionEnabled
-        startupLogo?.layer.removeAllAnimations()
-        startupLogo?.alpha = animate ? 0.35 : 1
-        startupLogo?.transform = animate ? CGAffineTransform(scaleX: 0.94, y: 0.94) : .identity
-        UIView.animate(withDuration: animate ? 0.38 : 0, delay: 0, options: [.curveEaseOut]) {
-            self.startupLogo?.alpha = 1
-            self.startupLogo?.transform = .identity
-        }
-        startupProgress?.isHidden = !animate
+        startupProgress?.isHidden = true
         loadingBar?.layer.removeAllAnimations()
-        if animate {
-            let motion = CABasicAnimation(keyPath: "transform.translation.x")
-            motion.fromValue = 0
-            motion.toValue = 160
-            motion.duration = 1.1
-            motion.repeatCount = .infinity
-            loadingBar?.layer.add(motion, forKey: "loading")
+        if !UIAccessibility.isReduceMotionEnabled {
+            let reveal = DispatchWorkItem { [weak self] in
+                guard let self, !self.startupReady else { return }
+                let motion = CABasicAnimation(keyPath: "transform.translation.x")
+                motion.fromValue = 0
+                motion.toValue = 160
+                motion.duration = 1.1
+                motion.repeatCount = .infinity
+                self.loadingBar?.layer.add(motion, forKey: "loading")
+                self.startupProgress?.isHidden = false
+            }
+            progressReveal = reveal
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4, execute: reveal)
         }
         connectionTimeout?.cancel()
         let timeout = DispatchWorkItem { [weak self] in self?.showConnectionRecovery() }
@@ -176,33 +168,20 @@ class LinoLifeViewController: CAPBridgeViewController {
     }
 
     fileprivate func finishStartup() {
+        guard !startupReady, let cover = startupCover, !cover.isHidden else { return }
         connectionTimeout?.cancel()
-        guard !startupReady, startupCover != nil else { return }
+        progressReveal?.cancel()
         startupReady = true
-        let remaining = UIAccessibility.isReduceMotionEnabled ? 0
-            : max(0, 0.48 - (ProcessInfo.processInfo.systemUptime - startupShownAt))
-        let reveal = DispatchWorkItem { [weak self] in
-            guard let self, self.startupReady, let cover = self.startupCover else { return }
-            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.22, animations: {
-                cover.alpha = 0
-            }, completion: { [weak self] finished in
-                if finished && self?.startupReady == true {
-                    cover.isHidden = true
-                    self?.loadingBar?.layer.removeAllAnimations()
-                }
-            })
-        }
-        revealContent = reveal
-        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: reveal)
+        // The hosted ready event follows two paint frames. Reveal without animating a second logo.
+        cover.isHidden = true
+        loadingBar?.layer.removeAllAnimations()
     }
 
     fileprivate func showConnectionRecovery() {
         if startupCover == nil { showStartupCover() }
-        revealContent?.cancel()
+        progressReveal?.cancel()
         startupReady = false
         connectionTimeout?.cancel()
-        startupCover?.layer.removeAllAnimations()
-        startupCover?.alpha = 1
         startupCover?.isHidden = false
         recovery?.isHidden = false
         startupProgress?.isHidden = true
@@ -219,7 +198,7 @@ class LinoLifeViewController: CAPBridgeViewController {
 
     deinit {
         connectionTimeout?.cancel()
-        revealContent?.cancel()
+        progressReveal?.cancel()
     }
 }
 

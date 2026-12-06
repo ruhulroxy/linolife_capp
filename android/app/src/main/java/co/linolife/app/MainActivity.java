@@ -4,8 +4,8 @@ import android.os.Bundle;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.animation.ValueAnimator;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.view.View;
 import android.view.ViewGroup;
@@ -15,7 +15,6 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.ImageView;
 import android.widget.ProgressBar;
-import android.view.animation.DecelerateInterpolator;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
 import android.webkit.WebResourceError;
@@ -29,14 +28,12 @@ public class MainActivity extends BridgeActivity {
     private final Handler startupHandler = new Handler(Looper.getMainLooper());
     private FrameLayout startupCover;
     private LinearLayout recovery;
-    private ImageView startupLogo;
     private ProgressBar startupProgress;
-    private long startupShownAt;
+    private long startupGeneration;
     private boolean startupReady;
-    private final Runnable revealContent = () -> {
-        if (startupCover == null) return;
-        startupCover.animate().alpha(0).setDuration(ValueAnimator.areAnimatorsEnabled() ? 220 : 0)
-            .withEndAction(() -> startupCover.setVisibility(View.GONE)).start();
+    private final Runnable showStartupProgress = () -> {
+        if (startupCover != null && startupCover.getVisibility() == View.VISIBLE && !startupReady)
+            startupProgress.setVisibility(View.VISIBLE);
     };
     private final Runnable connectionTimeout = this::showConnectionRecovery;
 
@@ -53,6 +50,14 @@ public class MainActivity extends BridgeActivity {
         CookieManager.getInstance().setAcceptCookie(true);
         bridge.getWebView().setWebChromeClient(new UploadWebChromeClient(bridge));
         bridge.setWebViewClient(new BridgeWebViewClient(bridge) {
+            @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                super.onPageStarted(view, url, favicon);
+                if (startupCover != null && startupCover.getVisibility() == View.VISIBLE) {
+                    startupGeneration++;
+                    startupReady = false;
+                }
+            }
             @Override
             public void onPageFinished(WebView view, String url) {
                 super.onPageFinished(view, url);
@@ -95,12 +100,15 @@ public class MainActivity extends BridgeActivity {
             startupCover.setClickable(true);
             startupCover.setTag("linolife-startup-cover");
             float density = getResources().getDisplayMetrics().density;
-            startupLogo = new ImageView(this);
-            startupLogo.setImageResource(R.drawable.splash_wordmark);
+            ImageView startupLogo = new ImageView(this);
+            boolean systemIcon = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
+            // Match the system splash art and box on API 31+, and the legacy wordmark below it.
+            startupLogo.setImageResource(systemIcon ? R.drawable.splash_icon : R.drawable.splash_wordmark);
             startupLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
             startupLogo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
             FrameLayout.LayoutParams logoPosition = new FrameLayout.LayoutParams(
-                (int) (280 * density), (int) (49 * density), android.view.Gravity.CENTER);
+                Math.round((systemIcon ? 288 : 280) * density),
+                Math.round((systemIcon ? 288 : 49) * density), android.view.Gravity.CENTER);
             startupCover.addView(startupLogo, logoPosition);
             startupProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
             startupProgress.setIndeterminate(true);
@@ -135,42 +143,41 @@ public class MainActivity extends BridgeActivity {
             addContentView(startupCover, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         }
-        startupCover.animate().cancel();
-        startupHandler.removeCallbacks(revealContent);
+        startupHandler.removeCallbacks(showStartupProgress);
+        startupGeneration++;
         startupReady = false;
-        startupShownAt = SystemClock.elapsedRealtime();
-        startupCover.setAlpha(1);
         startupCover.setVisibility(View.VISIBLE);
         recovery.setVisibility(View.GONE);
-        boolean animate = ValueAnimator.areAnimatorsEnabled();
-        startupLogo.animate().cancel();
-        startupLogo.setAlpha(animate ? 0.35f : 1f);
-        startupLogo.setScaleX(animate ? 0.94f : 1f);
-        startupLogo.setScaleY(animate ? 0.94f : 1f);
-        startupLogo.animate().alpha(1).scaleX(1).scaleY(1)
-            .setInterpolator(new DecelerateInterpolator()).setDuration(animate ? 380 : 0).start();
-        startupProgress.setVisibility(animate ? View.VISIBLE : View.GONE);
+        startupProgress.setVisibility(View.GONE);
+        if (ValueAnimator.areAnimatorsEnabled()) startupHandler.postDelayed(showStartupProgress, 400);
         startupHandler.removeCallbacks(connectionTimeout);
         startupHandler.postDelayed(connectionTimeout, 20000);
     }
 
     void finishStartup() {
-        startupHandler.removeCallbacks(connectionTimeout);
-        if (startupCover == null || startupReady) return;
+        if (startupCover == null || startupCover.getVisibility() != View.VISIBLE || startupReady) return;
         startupReady = true;
-        long remaining = ValueAnimator.areAnimatorsEnabled()
-            ? Math.max(0, 480 - (SystemClock.elapsedRealtime() - startupShownAt)) : 0;
-        startupHandler.postDelayed(revealContent, remaining);
+        // A ready DOM is not necessarily ready in the Android WebView compositor.
+        bridge.getWebView().postVisualStateCallback(startupGeneration, new WebView.VisualStateCallback() {
+            @Override
+            public void onComplete(long requestId) {
+                startupCover.postOnAnimation(() -> {
+                    if (isFinishing() || isDestroyed() || requestId != startupGeneration || !startupReady || !isAppPage()) return;
+                    startupHandler.removeCallbacks(connectionTimeout);
+                    startupHandler.removeCallbacks(showStartupProgress);
+                    startupCover.setVisibility(View.GONE);
+                });
+            }
+        });
     }
 
     void showConnectionRecovery() {
         if (isFinishing() || isDestroyed()) return;
         if (startupCover == null) showStartupCover();
         startupHandler.removeCallbacks(connectionTimeout);
-        startupHandler.removeCallbacks(revealContent);
+        startupHandler.removeCallbacks(showStartupProgress);
+        startupGeneration++;
         startupReady = false;
-        startupCover.animate().cancel();
-        startupCover.setAlpha(1);
         startupCover.setVisibility(View.VISIBLE);
         recovery.setVisibility(View.VISIBLE);
         startupProgress.setVisibility(View.GONE);
