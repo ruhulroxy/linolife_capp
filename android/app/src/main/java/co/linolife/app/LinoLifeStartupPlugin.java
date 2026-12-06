@@ -11,6 +11,7 @@ public class LinoLifeStartupPlugin extends Plugin {
     @Override
     public void load() {
         bridge.injectScriptBeforeLoad("native-startup.js");
+        bridge.injectScriptBeforeLoad("native-payment-return.js");
     }
 
     @PluginMethod

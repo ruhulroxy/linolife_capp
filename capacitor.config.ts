@@ -6,6 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'www',
   // Match the hosted app canvas during full-document WebView navigation.
   backgroundColor: '#ffffff',
+  appendUserAgent: 'LinoLifeNative/capp/1',
   server: {
     errorPath: 'offline.html',
     url: 'https://linolife.co/capp'
@@ -14,6 +15,7 @@ const config: CapacitorConfig = {
     // The hosted capp uses browser maps. Native Maps eagerly initializes its
     // renderer on the Activity's main thread, delaying the first app frame.
     includePlugins: [
+      '@capacitor/app',
       '@capacitor/barcode-scanner',
       '@capacitor/camera',
       '@capacitor/geolocation',
@@ -22,6 +24,7 @@ const config: CapacitorConfig = {
     ]
   },
   plugins: {
+    App: { disableBackButtonHandler: true },
     PushNotifications: {
       presentationOptions: ['badge', 'sound', 'banner', 'list']
     }

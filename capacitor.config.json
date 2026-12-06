@@ -9,6 +9,7 @@
   },
   "android": {
     "includePlugins": [
+      "@capacitor/app",
       "@capacitor/barcode-scanner",
       "@capacitor/camera",
       "@capacitor/geolocation",
@@ -18,7 +19,16 @@
   },
   "plugins": {
     "PushNotifications": {
-      "presentationOptions": ["badge", "sound", "banner", "list"]
+      "presentationOptions": [
+        "badge",
+        "sound",
+        "banner",
+        "list"
+      ]
+    },
+    "App": {
+      "disableBackButtonHandler": true
     }
-  }
+  },
+  "appendUserAgent": "LinoLifeNative/capp/1"
 }
