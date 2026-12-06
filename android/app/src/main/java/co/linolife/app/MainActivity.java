@@ -47,6 +47,7 @@ public class MainActivity extends BridgeActivity {
         }
         registerPlugin(LinoLifePushBridgePlugin.class);
         registerPlugin(LinoLifeStartupPlugin.class);
+        registerPlugin(LinoLifeTeammateQrPlugin.class);
         super.onCreate(savedInstanceState);
         if (bridge == null) return;
         CookieManager.getInstance().setAcceptCookie(true);

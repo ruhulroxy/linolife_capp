@@ -52,6 +52,9 @@ class LinoLifeViewController: CAPBridgeViewController {
         let startup = LinoLifeStartupPlugin()
         startup.owner = self
         bridge?.registerPluginInstance(startup)
+        let teammateQr = LinoLifeTeammateQrPlugin()
+        teammateQr.owner = self
+        bridge?.registerPluginInstance(teammateQr)
         for name in ["native-push", "native-startup"] {
             guard let url = Bundle.main.url(forResource: "public/" + name, withExtension: "js"),
                   let source = try? String(contentsOf: url, encoding: .utf8) else {
@@ -217,6 +220,75 @@ class LinoLifeViewController: CAPBridgeViewController {
     deinit {
         connectionTimeout?.cancel()
         revealContent?.cancel()
+    }
+}
+
+@objc(LinoLifeTeammateQrPlugin)
+class LinoLifeTeammateQrPlugin: CAPPlugin, CAPBridgedPlugin, UIDocumentPickerDelegate {
+    let identifier = "LinoLifeTeammateQrPlugin"
+    let jsName = "LinoLifeTeammateQr"
+    let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "present", returnType: CAPPluginReturnPromise)
+    ]
+    weak var owner: LinoLifeViewController?
+    private var pendingSave: (call: CAPPluginCall, file: URL)?
+
+    @objc func present(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let limit = 512 * 1024
+            guard let owner = self.owner, owner.isAppPage, owner.presentedViewController == nil,
+                  let action = call.getString("action"),
+                  let encoded = call.getString("png"), encoded.utf8.count <= 4 * ((limit + 2) / 3),
+                  let data = Data(base64Encoded: encoded), (24...limit).contains(data.count),
+                  data.starts(with: [137, 80, 78, 71, 13, 10, 26, 10]),
+                  let image = UIImage(data: data) else {
+                call.reject("Unable to open the QR image")
+                return
+            }
+            if action == "share" {
+                let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+                if let popover = sheet.popoverPresentationController {
+                    popover.sourceView = owner.view
+                    popover.sourceRect = CGRect(x: owner.view.bounds.midX, y: owner.view.bounds.midY, width: 1, height: 1)
+                    popover.permittedArrowDirections = []
+                }
+                sheet.completionWithItemsHandler = { _, completed, _, error in
+                    if error != nil { call.reject("Could not share the QR image") }
+                    else { call.resolve(["status": completed ? "opened" : "cancelled"]) }
+                }
+                owner.present(sheet, animated: true)
+            } else if action == "save", self.pendingSave == nil {
+                do {
+                    let id = UUID().uuidString.prefix(8)
+                    let file = FileManager.default.temporaryDirectory.appendingPathComponent("LinoLife-Teammate-QR-\(id).png")
+                    try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    let picker = UIDocumentPickerViewController(forExporting: [file], asCopy: true)
+                    self.pendingSave = (call, file)
+                    picker.delegate = self
+                    picker.isModalInPresentation = true
+                    owner.present(picker, animated: true)
+                } catch {
+                    call.reject("Could not prepare the PNG file")
+                }
+            } else {
+                call.reject("QR action unavailable")
+            }
+        }
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        completeSave(urls.isEmpty ? "cancelled" : "saved")
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        completeSave("cancelled")
+    }
+
+    private func completeSave(_ status: String) {
+        guard let pending = pendingSave else { return }
+        pendingSave = nil
+        try? FileManager.default.removeItem(at: pending.file)
+        pending.call.resolve(["status": status])
     }
 }
 

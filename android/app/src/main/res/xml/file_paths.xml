@@ -3,4 +3,5 @@
     <external-files-path name="captured_photos" path="Pictures/" />
     <external-path name="my_images" path="." />
     <cache-path name="my_cache_images" path="." />
+    <cache-path name="teammate_qr" path="teammate-qr/" />
 </paths>
