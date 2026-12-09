@@ -27,6 +27,7 @@ import com.getcapacitor.BridgeWebViewClient;
 public class MainActivity extends BridgeActivity {
     private final Handler startupHandler = new Handler(Looper.getMainLooper());
     private FrameLayout startupCover;
+    private ImageView startupLogo;
     private LinearLayout recovery;
     private ProgressBar startupProgress;
     private long startupGeneration;
@@ -40,7 +41,13 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            SplashScreen.installSplashScreen(this).setOnExitAnimationListener(provider -> provider.remove());
+            SplashScreen.installSplashScreen(this).setOnExitAnimationListener(provider -> {
+                try {
+                    alignStartupToSplashIcon(provider.getIconView());
+                } finally {
+                    provider.remove();
+                }
+            });
         }
         registerPlugin(LinoLifePushBridgePlugin.class);
         registerPlugin(LinoLifeStartupPlugin.class);
@@ -93,6 +100,26 @@ public class MainActivity extends BridgeActivity {
             bridge.getErrorUrl().equals(bridge.getWebView().getUrl());
     }
 
+    void alignStartupToSplashIcon(View systemLogo) {
+        if (startupLogo == null || systemLogo == null || startupLogo.getWidth() == 0
+            || startupLogo.getHeight() == 0 || systemLogo.getWidth() == 0 || systemLogo.getHeight() == 0) return;
+
+        // The OS splash window and the Activity content can have different system-bar insets.
+        // Measure both in screen coordinates so the artwork doesn't move during handoff.
+        int[] splash = new int[2];
+        int[] cover = new int[2];
+        systemLogo.getLocationOnScreen(splash);
+        startupLogo.getLocationOnScreen(cover);
+        float x = startupLogo.getTranslationX() + splash[0] - cover[0]
+            + (systemLogo.getWidth() - startupLogo.getWidth()) / 2f;
+        float y = startupLogo.getTranslationY() + splash[1] - cover[1]
+            + (systemLogo.getHeight() - startupLogo.getHeight()) / 2f;
+        startupLogo.setTranslationX(x);
+        startupLogo.setTranslationY(y);
+        startupProgress.setTranslationX(x);
+        startupProgress.setTranslationY(y);
+    }
+
     private void showStartupCover() {
         if (startupCover == null) {
             startupCover = new FrameLayout(this);
@@ -100,7 +127,8 @@ public class MainActivity extends BridgeActivity {
             startupCover.setClickable(true);
             startupCover.setTag("linolife-startup-cover");
             float density = getResources().getDisplayMetrics().density;
-            ImageView startupLogo = new ImageView(this);
+            startupLogo = new ImageView(this);
+            startupLogo.setTag("linolife-startup-logo");
             boolean systemIcon = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S;
             // Match the system splash art and box on API 31+, and the legacy wordmark below it.
             startupLogo.setImageResource(systemIcon ? R.drawable.splash_icon : R.drawable.splash_wordmark);
@@ -111,6 +139,7 @@ public class MainActivity extends BridgeActivity {
                 Math.round((systemIcon ? 288 : 49) * density), android.view.Gravity.CENTER);
             startupCover.addView(startupLogo, logoPosition);
             startupProgress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            startupProgress.setTag("linolife-startup-progress");
             startupProgress.setIndeterminate(true);
             startupProgress.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(
                 android.graphics.Color.rgb(253, 46, 137)));
